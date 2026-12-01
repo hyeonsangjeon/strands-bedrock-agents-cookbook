@@ -1,33 +1,56 @@
-from strands import Agent
-from strands.models import BedrockModel
-from prompt_utils import apply_prompt_template
+import argparse
 import os
+import sys
+from pathlib import Path
 
-os.environ["BYPASS_TOOL_CONSENT"] = "true"
+from dotenv import load_dotenv
+from strands import Agent
 
-agent_name = "basic_agent"
+SCRIPT_DIR = Path(__file__).resolve().parent
+REPO_ROOT = SCRIPT_DIR.parent
+for _path in (str(REPO_ROOT), str(SCRIPT_DIR)):
+    if _path not in sys.path:
+        sys.path.insert(0, _path)
 
-# 프롬프트 템플릿을 사용하여 시스템 프롬프트 생성
-system_prompt = apply_prompt_template(
-    prompt_name=agent_name, 
-    prompt_context={"AGENT_NAME": agent_name}
+from prompt_utils import apply_prompt_template  # noqa: E402
+
+from cookbook.presets import create_model  # noqa: E402
+
+os.environ.setdefault("BYPASS_TOOL_CONSENT", "false")
+
+AGENT_NAME = "basic_agent"
+DEFAULT_PROMPT = (
+    "Hi, nice to meet you. I'm currently implementing the Strands Agents SDK. "
+    "Can you provide me with a response?"
 )
 
-# BedrockModel 객체 생성
-model = BedrockModel(
-    model_id="us.anthropic.claude-3-7-sonnet-20250219-v1:0",
-     streaming=False 
-)
 
-# Agent 생성
-agent = Agent(
-    system_prompt=system_prompt,
-    model=model
-)
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Basic synchronous Strands Agent example.")
+    parser.add_argument(
+        "--preset",
+        default=None,
+        help="Model preset (mock, ollama, mlx, bedrock, ...). Defaults to STRANDS_MODEL_PRESET or mock.",
+    )
+    parser.add_argument("--prompt", default=DEFAULT_PROMPT, help="Prompt to send to the agent.")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
+    args = parse_args(argv)
+
+    system_prompt = apply_prompt_template(
+        prompt_name=AGENT_NAME,
+        prompt_context={"AGENT_NAME": AGENT_NAME},
+    )
+    model = create_model(args.preset, streaming=False)
+    agent = Agent(system_prompt=system_prompt, model=model)
+
+    response = agent(args.prompt)
+    print(response)
+    return 0
+
 
 if __name__ == "__main__":
-    user_input = "Hi, nice to meet you. I'm currently implementing the Strands Agents SDK. Can you provide me with a response?"
-    
-    # 동기 방식 실행
-    response = agent(user_input)
-    print(response)
+    raise SystemExit(main())
