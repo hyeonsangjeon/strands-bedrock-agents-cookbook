@@ -1,22 +1,106 @@
 # Metadata filtering utility functions for advanced_rag_utils.py
 
-import boto3
 import json
-from typing import Dict, List, Any, Optional, Union, Tuple
+import os
+from typing import Any, Dict, List, Optional, Tuple, Union
 
-def load_variables(file_path="../variables.json"):
+import boto3
+
+
+def _load_dotenv_if_available() -> None:
+    """Load variables from a local .env file when python-dotenv is installed."""
+    try:
+        from dotenv import load_dotenv
+    except ImportError:
+        return
+    load_dotenv()
+
+
+def _env_variable_defaults() -> Dict[str, str]:
+    """Build default configuration keys from standard environment variables."""
+    return {
+        "kbSemanticChunk": os.getenv("BEDROCK_KB_ID") or os.getenv("KNOWLEDGE_BASE_ID") or "",
+        "region": os.getenv("AWS_DEFAULT_REGION") or os.getenv("AWS_REGION") or "us-west-2",
+        "account_number": os.getenv("AWS_ACCOUNT_ID") or "",
+    }
+
+
+def load_variables(
+    file_path: str = "../variables.json",
+    env_fallback: bool = True,
+) -> Dict[str, Any]:
     """
-    Load configuration variables from a JSON file.
-    
+    Load configuration variables from a JSON file with environment-variable fallback.
+
     Args:
         file_path (str): Path to the JSON file
-        
+        env_fallback (bool): When True, load missing keys from environment variables
+            and fall back to environment variables (loading ``.env`` via
+            ``python-dotenv`` if available) when ``file_path`` does not exist.
+
     Returns:
         dict: Loaded variables
     """
-    with open(file_path, "r") as f:
-        variables = json.load(f)
-    return variables
+    if os.path.exists(file_path):
+        with open(file_path, "r", encoding="utf-8") as f:
+            variables = json.load(f)
+        if isinstance(variables, dict):
+            if env_fallback:
+                _load_dotenv_if_available()
+            for key, default_val in _env_variable_defaults().items():
+                if not variables.get(key) and default_val:
+                    variables[key] = default_val
+                elif key not in variables:
+                    variables[key] = default_val
+        return variables
+
+    if not env_fallback:
+        raise FileNotFoundError(f"Variables file not found: {file_path}")
+
+    _load_dotenv_if_available()
+    return _env_variable_defaults()
+
+
+def get_knowledge_base_id(
+    variables: Optional[Dict[str, Any]] = None,
+    *,
+    required: bool = True,
+) -> str:
+    """
+    Resolve the Bedrock Knowledge Base ID from environment variables or a loaded
+    variables dictionary.
+
+    Resolution order:
+        1. ``BEDROCK_KB_ID`` environment variable
+        2. ``KNOWLEDGE_BASE_ID`` environment variable
+        3. ``variables["kbSemanticChunk"]`` when ``variables`` is provided
+
+    Args:
+        variables (dict, optional): Configuration dict (e.g., from ``load_variables``).
+        required (bool): When True, raise ``ValueError`` if no KB ID is found.
+
+    Returns:
+        str: Knowledge Base ID, or ``""`` when ``required=False`` and unset.
+    """
+    kb_id = (
+        os.getenv("BEDROCK_KB_ID", "").strip()
+        or os.getenv("KNOWLEDGE_BASE_ID", "").strip()
+    )
+    if not kb_id and isinstance(variables, dict):
+        raw_value = variables.get("kbSemanticChunk")
+        if isinstance(raw_value, str):
+            kb_id = raw_value.strip()
+
+    if kb_id:
+        return kb_id
+
+    if required:
+        raise ValueError(
+            "Amazon Bedrock Knowledge Base ID is not set. "
+            "Configure BEDROCK_KB_ID or KNOWLEDGE_BASE_ID in your environment or .env file "
+            "(see .env.example for details)."
+        )
+    return ""
 
 def setup_bedrock_client(region_name="us-west-2"):
     """

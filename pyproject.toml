@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "strands-bedrock-agents-cookbook"
+version = "0.2.0"
+description = "Practical AI agent cookbook for Strands Agents SDK (Amazon Bedrock + local Ollama/MLX presets, FinOps cost/latency telemetry, and zero-dep stdio MCP server)"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10,<3.13"
+dependencies = [
+    "strands-agents>=1.60.0,<2.0.0",
+    "python-dotenv>=1.0.0",
+]
+
+[project.optional-dependencies]
+tools = [
+    "strands-agents-tools>=0.9.0",
+]
+ollama = [
+    "strands-agents[ollama]>=1.60.0,<2.0.0",
+]
+mlx = [
+    "strands-agents[openai]>=1.60.0,<2.0.0",
+]
+otel = [
+    "strands-agents[otel]>=1.60.0,<2.0.0",
+]
+analytics = [
+    "pandas>=2.0.0",
+    "beautifulsoup4>=4.12.0",
+    "requests>=2.31.0",
+    "yfinance>=0.2.40",
+    "matplotlib>=3.8.0",
+    "scikit-learn>=1.4.0",
+]
+dev = [
+    "pytest>=8.0.0",
+    "ruff>=0.8.0",
+]
+
+[project.scripts]
+strands-cookbook = "cookbook.runner:main"
+strands-cookbook-finops = "llm_cost_utils:main"
+strands-cookbook-mcp = "mcp_server.cookbook_mcp_server:main"
+
+[tool.setuptools]
+py-modules = ["llm_cost_utils", "advanced_rag_utils"]
+
+[tool.setuptools.packages.find]
+include = ["cookbook*", "mcp_server*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "W"]
+ignore = ["E501"]

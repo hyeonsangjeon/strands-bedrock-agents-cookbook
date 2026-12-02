@@ -1,0 +1,58 @@
+name: CI
+
+on:
+  push:
+    branches: ["main", "hyeonsangjeon-*"]
+  pull_request:
+
+jobs:
+  test-and-verify:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python 3.12 via uv
+        run: uv python install 3.12
+
+      - name: Sync dependencies (offline / dev / otel / ollama / mlx)
+        run: uv sync --python 3.12 --extra dev --extra otel --extra ollama --extra mlx
+
+      - name: Lint with ruff
+        run: uv run --python 3.12 ruff check cookbook mcp_server llm_cost_utils.py examples 1-Basic-agent tests
+
+      - name: Run full pytest suite (presets, 10 use cases, FinOps, OTel/Langfuse, MCP E2E, security)
+        run: uv run --python 3.12 pytest -v
+
+      - name: Verify all 10 cookbook use cases in deterministic mock_offline mode
+        run: uv run --python 3.12 strands-cookbook --preset mock
+
+      - name: Verify FinOps CLI and offline OTel/Langfuse telemetry example
+        run: |
+          uv run --python 3.12 strands-cookbook-finops --input-tokens 2000 --output-tokens 500 --format markdown
+          uv run --python 3.12 python examples/telemetry_export_example.py --mode memory
+          uv run --python 3.12 python examples/telemetry_export_example.py --mode langfuse-dryrun
+
+      - name: Verify zero-dependency stdlib MCP server outside virtualenv
+        run: |
+          python3 -I - <<'PY'
+          import json, subprocess, sys
+          proc = subprocess.Popen(
+              [sys.executable, "-I", "mcp_server/cookbook_mcp_server.py"],
+              stdin=subprocess.PIPE,
+              stdout=subprocess.PIPE,
+              stderr=subprocess.PIPE,
+              text=True,
+          )
+          req = json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}) + "\n"
+          out, err = proc.communicate(req, timeout=10)
+          assert proc.returncode == 0, f"stderr={err}"
+          resp = json.loads(out.strip())
+          assert resp["result"]["serverInfo"]["name"] == "strands-bedrock-cookbook-mcp"
+          print("Zero-dep stdlib MCP handshake OK:", resp["result"]["serverInfo"])
+          PY

@@ -44,6 +44,9 @@ env/
 .env
 .env.local
 variables.json
+kb_id.txt
+.pytest_cache/
+.ruff_cache/
 
 # AWS
 .aws/
